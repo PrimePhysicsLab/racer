@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eco-Racer: Simulador & Quiz Educacional</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: #0d0e12; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; color: white; overflow: hidden; }
+        h1 { margin-bottom: 8px; font-weight: 800; letter-spacing: 2px; background: linear-gradient(45deg, #00E676, #00B0FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        #game-container { position: relative; width: 480px; height: 620px; background: #15161e; border: 3px solid #303446; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+        #road { position: absolute; width: 100%; height: 100%; background: #1a1b26; top: 0; left: 0; }
+        
+        .lane-line { position: absolute; left: 50%; transform: translateX(-50%); width: 6px; height: 40px; background: rgba(255,255,255,0.15); }
+        .induction-zone { position: absolute; left: 20%; width: 60%; height: 120px; background: linear-gradient(to bottom, rgba(0, 230, 118, 0.15), rgba(0, 176, 255, 0.05)); border-left: 2px dashed #00E676; border-right: 2px dashed #00E676; z-index: 1; }
+
+        #player { position: absolute; bottom: 40px; left: 215px; width: 44px; height: 76px; border-radius: 8px; z-index: 5; }
+        .electric-car { background: linear-gradient(180deg, #00E676, #009688); box-shadow: 0 0 20px rgba(0,230,118,0.6); }
+        .combustion-car { background: linear-gradient(180deg, #FF9100, #FF3D00); box-shadow: 0 0 20px rgba(255,145,0,0.6); }
+        .turbo-active { animation: shake 0.1s infinite; box-shadow: 0 0 35px #00B0FF !important; }
+        @keyframes shake { 0% { transform: translate(1px, 1px); } 50% { transform: translate(-1px, -1px); } }
+
+        .obstacle { position: absolute; width: 45px; height: 75px; background: #343b58; border-radius: 8px; border: 2px solid #f7768e; z-index: 4; }
+        .item { position: absolute; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: black; font-size: 14px; z-index: 4; }
+        .battery-item { background: #00E676; box-shadow: 0 0 15px #00E676; }
+        .gas-item { background: #FFD700; box-shadow: 0 0 15px #FFD700; }
+
+        #hud { position: absolute; top: 12px; left: 12px; right: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: rgba(26, 27, 38, 0.95); padding: 12px; border-radius: 12px; border: 1px solid #292e42; z-index: 10; font-size: 12px; }
+        .bar-bg { width: 100%; height: 8px; background: #24283b; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+        .bar-fill { height: 100%; width: 100%; background: #fff; }
+        
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15,17,26,0.98); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; padding: 25px; text-align: center; overflow-y: auto; }
+        .hidden { display: none !important; }
+        
+        .card-container { display: flex; gap: 12px; margin: 15px 0; width: 100%; }
+        .car-card { flex: 1; background: #1a1b26; padding: 15px; border-radius: 12px; border: 2px solid #292e42; cursor: pointer; transition: 0.2s; font-size: 13px; }
+        .car-card:hover { transform: translateY(-3px); background: #24283b; }
+        .card-elec:hover { border-color: #00E676; }
+        .card-comb:hover { border-color: #FF9100; }
+        
+        button { background: linear-gradient(135deg, #4CAF50, #00E676); color: white; border: none; padding: 12px 24px; font-size: 14px; font-weight: bold; border-radius: 8px; cursor: pointer; transition: 0.2s; margin: 5px; }
+        button:hover:not(:disabled) { transform: scale(1.03); opacity: 0.9; }
+        button:disabled { background: #3b4261; color: #565f89; cursor: not-allowed; box-shadow: none; }
+        .btn-secondary { background: linear-gradient(135deg, #3b4261, #414868); }
+        .btn-quiz { background: linear-gradient(135deg, #bb9af7, #7aa2f7); }
+
+        .quiz-box { width: 100%; text-align: left; background: #1a1b26; padding: 20px; border-radius: 12px; border: 1px solid #292e42; margin-bottom: 15px; }
+        .quiz-option { display: block; background: #24283b; padding: 12px; margin: 8px 0; border-radius: 8px; cursor: pointer; border: 1px solid transparent; font-size: 13px; }
+        .quiz-option:hover { background: #2f354f; }
+        .quiz-option input { margin-right: 10px; }
+        .selected-option { border-color: #7aa2f7; background: #2f354f; }
+        .records-panel { background: #1f2335; padding: 10px; border-radius: 8px; width: 100%; font-size: 12px; text-align: left; border: 1px solid #292e42; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>ECO-RACER LAB 🏎️⚡</h1>
+
+    <div id="game-container">
+        <div id="hud">
+            <div>Distância: <b id="hud-km">0</b> km</div>
+            <div>Poluição CO₂: <b id="hud-co2" style="color: #f7768e;">0</b>g</div>
+            <div><span id="fuel-label">Bateria</span>: <div class="bar-bg"><div id="fuel-bar" class="bar-fill"></div></div></div>
+            <div>Turbo (Espaço): <div class="bar-bg"><div id="turbo-bar" class="bar-fill" style="width: 0%; background: #00B0FF;"></div></div></div>
+        </div>
+
+        <div id="road"></div>
+        <div id="player"></div>
+
+        <div id="menu-screen" class="screen">
+            <h2>Escolha sua Tecnologia</h2>
+            <div class="card-container">
+                <div class="car-card card-elec" onclick="selectVehicle('electric')">
+                    <h3 style="color: #00E676;">⚡ Elétrico</h3>
+                    <p style="font-size: 11px; margin-top:5px; color: #a9b1d6;">Pista de Indução e Turbo limpo regenerativo ativo.</p>
+                </div>
+                <div class="car-card card-comb" onclick="selectVehicle('combustion')">
+                    <h3 style="color: #FF9100;">⛽ Combustão</h3>
+                    <p style="font-size: 11px; margin-top:5px; color: #a9b1d6;">Velocidade rápida, alto consumo de combustível e emissão de CO₂.</p>
+                </div>
+            </div>
+            
+            <button id="btn-open-quiz" class="btn-quiz" onclick="openQuiz()" disabled>🔒 Responder Quiz Educacional</button>
+            <p id="quiz-warn" style="font-size: 11px; color: #f7768e; margin-top: 4px;">Pilote os dois tipos de carros para liberar o Quiz!</p>
+
+            <div class="records-panel">
+                <p style="font-weight: bold; color: #7aa2f7; margin-bottom: 4px;">📊 Histórico Local do Laboratório:</p>
+                <p>🏆 Recorde Elétrico: <b id="rec-elec" style="color: #00E676;">0.0</b> km</p>
+                <p>🏆 Recorde Combustão: <b id="rec-comb" style="color: #FF9100;">0.0</b> km</p>
+                <p id="panel-quiz-stats" style="margin-top: 5px; color: #bb9af7; border-top: 1px solid #292e42; padding-top: 4px;">Tentativas no Quiz: 0/3 | Média: —</p>
+            </div>
+        </div>
+
+        <div id="gameover-screen" class="screen hidden">
+            <h2 id="over-title" style="color: #f7768e;">Fim de Prova!</h2>
+            <div style="background: #1a1b26; padding: 15px; border-radius: 12px; width: 100%; margin: 15px 0; text-align: left; font-size: 13px; line-height: 1.8;">
+                <p>🏁 Distância: <b id="res-km" style="color: #00B0FF;">0</b> km</p>
+                <p>☁️ Emissão CO₂: <b id="res-co2" style="color: #f7768e;">0</b>g</p>
+                <p>💡 Rendimento Térmico: <b id="res-eff">0</b>% de eficiência energética</p>
+            </div>
+            <button onclick="backToMenu()">Voltar ao Menu</button>
+        </div>
+
+        <div id="quiz-screen" class="screen hidden">
+            <h3 style="color: #bb9af7; margin-bottom: 10px;">Questão <span id="q-current">1</span> de 20</h3>
+            <div class="quiz-box">
+                <p id="q-text" style="font-weight: bold; margin-bottom: 12px; font-size: 14px; color: #fff;"></p>
+                <div id="q-options"></div>
+            </div>
+            <div>
+                <button id="btn-q-prev" class="btn-secondary" onclick="navigateQuestion(-1)">⬅️ Voltar</button>
+                <button id="btn-q-next" onclick="navigateQuestion(1)">Avançar ➡️</button>
+                <button id="btn-q-finish" class="btn-quiz hidden" onclick="gradeQuiz()">Finalizar e Ver Resultado 📑</button>
+            </div>
+        </div>
+
+        <div id="quiz-result-screen" class="screen hidden">
+            <h2 style="color: #00E676;">Avaliação Concluída</h2>
+            <div style="background: #1a1b26; padding: 20px; border-radius: 12px; width: 100%; margin: 20px 0; border: 2px solid #292e42; text-align: center; font-size: 14px;">
+                <p style="font-size: 18px; margin-bottom: 10px; color: #ff9e64; font-weight: bold;">🚨 ATENÇÃO ALUNO! 🚨</p>
+                <p style="color: #a9b1d6; margin-bottom: 15px;">Não feche esta tela. Chame o <b>Professor</b> agora para validar sua nota no diário de classe!</p>
+                <hr style="border: 0; border-top: 1px solid #292e42; margin: 15px 0;">
+                <p>Sua Nota nesta tentativa: <b id="quiz-score" style="color: #00E676; font-size: 18px;">0.0 / 5.0</b></p>
+                <p style="color: #565f89; font-size: 12px; margin-top: 5px;">Histórico de Notas: <span id="quiz-history">—</span></p>
+                <p style="color: #bb9af7; font-weight: bold; margin-top: 5px;">Média Atual das Notas: <span id="quiz-average">—</span></p>
+            </div>
+            <div id="quiz-action-buttons">
+                <button id="btn-retry-quiz" class="btn-quiz" onclick="retryQuiz()">Fazer Próxima Tentativa</button>
+                <button class="btn-secondary" onclick="backToMenu()">Sair do Quiz</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const player = document.getElementById('player');
+        const road = document.getElementById('road');
+        const fuelBar = document.getElementById('fuel-bar');
+        const turboBar = document.getElementById('turbo-bar');
+        const menuScreen = document.getElementById('menu-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const quizScreen = document.getElementById('quiz-screen');
+        const quizResultScreen = document.getElementById('quiz-result-screen');
+
+        let gameActive = false, vehicleType = 'electric';
+        let playedElectric = false, playedCombustion = false;
+        let playerX = 215, playerVelocityX = 0;
+        const acceleration = 1.4, friction = 0.80;
+        
+        let gameSpeed = 5, baseSpeed = 5, distance = 0, co2Emitted = 0, fuel = 100, turboCharge = 0, isTurboActive = false;
+        let keys = {}, elements = [], laneLines = [], inductionZones = [];
+        let gameLoopId, difficultyIntervalId;
+
+        const questions = [
+            { q: "Qual a principal vantagem ambiental do carro elétrico na cidade?", o: ["Não emite gases poluentes pelo escapamento", "Usa pneus reciclados", "Consome gasolina aditivada", "Ocupa menos espaço no trânsito"], a: 0 },
+            { q: "O que mede o indicador de CO₂ apresentado no simulador?", o: ["A velocidade máxima", "A quantidade de gases estufa jogados na atmosfera", "O nível do óleo", "A carga da bateria"], a: 1 },
+            { q: "O motor elétrico possui uma eficiência de cerca de 90%. O que isso significa?", o: ["Que ele perde 90% da energia", "Que ele aproveita 90% da energia elétrica gerando movimento", "Que ele roda a 90 km/h fixos", "Que precisa carregar por 90 minutos"], a: 1 },
+            { q: "Por que o carro a combustão gasta mais energia conforme a velocidade aumenta?", o: ["Por conta do atrito aerodinâmico e perdas por calor do motor", "Porque o pneu esquenta", "Porque o som do rádio consome gasolina", "Porque o tanque diminui de tamanho"], a: 0 },
+            { q: "O que é a Frenagem Regenerativa simulada no jogo?", o: ["Trocar os freios no mecânico", "Mecânica onde desacelerar converte energia cinética em carga de bateria", "Um tipo de combustível líquido", "A fumaça que sai do escapamento"], a: 1 },
+            { q: "De onde vem a maior parte da poluição gerada por um carro convencional?", o: ["Do desgaste do volante", "Da queima de combustíveis fósseis como gasolina e diesel", "Da água do radiador", "Do carregador de celular"], a: 1 },
+            { q: "Qual o impacto do modo Turbo no veículo a combustão do jogo?", o: ["Ele limpa o ar", "Gasta combustível drasticamente e dispara a emissão de CO₂", "Deixa o carro imune a batidas", "Carrega a bateria"], a: 1 },
+            { q: "Por que as Pistas de Indução (faixas verdes) não funcionam no carro a combustão?", o: ["Porque ele corre muito rápido", "Porque a tecnologia transfere eletricidade sem fio, invisível para motores térmicos", "Porque a gasolina bloqueia o sinal", "Porque o pneu é de borracha"], a: 1 },
+            { q: "Qual o termo usado para a dependência e queima de derivados de petróleo?", o: ["Energia Limpa", "Matriz de Combustíveis Fósseis", "Sustentabilidade Ativa", "Eletromobilidade"], a: 1 },
+            { q: "O que acontece com a eficiência de um motor a combustão clássico?", o: ["Aproveita 100% da gasolina", "Gasta a maior parte da energia queimada na forma de calor perdido (desperdício)", "É mais silencioso que o elétrico", "Não gera calor"], a: 1 },
+            { q: "Carros elétricos emitem poluição sonora?", o: ["Sim, igual a um caminhão", "Não, seus motores magnéticos são extremamente silenciosos", "Apenas quando ligam o turbo", "Sim, devido ao cano de descarga"], a: 1 },
+            { q: "O que é 'autonomia' em um veículo?", o: ["A velocidade máxima registrada", "A distância máxima que ele consegue rodar antes de reabastecer/recarregar", "O piloto automático do carro", "O tempo de garantia de fábrica"], a: 1 },
+            { q: "Qual gás emitido por motores fósseis agrava o efeito estufa?", o: ["Oxigênio", "Dióxido de Carbono (CO₂)", "Nitrogênio", "Hélio"], a: 1 },
+            { q: "Por que a transição para carros elétricos ajuda no combate às mudanças climáticas?", o: ["Reduz radicalmente a queima global de carbono nos transportes", "Aumenta a produção de asfalto", "Torna as estradas mais retas", "Diminui as chuvas"], a: 0 },
+            { q: "A eficiência energética ajuda a economizar o que?", o: ["Tempo de viagem", "Recursos naturais e custos de combustível/energia", "Espaço na garagem", "Água de lavagem"], a: 1 },
+            { q: "No jogo, o que causava o fim da simulação por 'Pane Seca'?", o: ["Bater no muro", "Zerar a barra de energia/combustível", "Acabar o tempo de 1 minuto", "Ultrapassar 5 carros"], a: 1 },
+            { q: "Qual componente armazena a energia do carro elétrico?", o: ["Carburador", "Bateria de Íons de Lítio / Grafeno", "Tanque de aço", "Escapamento"], a: 1 },
+            { q: "O que gera o aumento gradativo da velocidade dos obstáculos no jogo?", o: ["Física realista de aceleração contínua e aumento de dificuldade técnica", "Problema no motor", "O vento na pista", "O tipo de asfalto utilizado"], a: 0 },
+            { q: "Como o carro elétrico lida com o trânsito parado?", o: ["Consome o triplo de energia", "Não consome quase nada, pois o motor não precisa ficar 'girando em marcha lenta'", "Polui mais que o normal", "Explode a bateria"], a: 1 },
+            { q: "Qual o objetivo central de estudar o Eco-Racer?", o: ["Aprender a correr em rodovias", "Compreender a diferença prática e os impactos de tecnologias veiculares no planeta", "Comprar carros caros", "Apenas passar o tempo"], a: 1 }
+        ];
+
+        let currentQuestionIdx = 0;
+        let userAnswers = Array(20).fill(null);
+
+        window.onload = function() {
+            updateRecordsUI();
+            checkQuizUnlock();
+        };
+
+        function updateRecordsUI() {
+            document.getElementById('rec-elec').textContent = parseFloat(localStorage.getItem('rec_electric') || 0).toFixed(2);
+            document.getElementById('rec-comb').textContent = parseFloat(localStorage.getItem('rec_combustion') || 0).toFixed(2);
+            
+            let attempts = JSON.parse(localStorage.getItem('quiz_attempts') || "[]");
+            if (attempts.length > 0) {
+                let sum = attempts.reduce((a,b) => a+b, 0);
+                let avgPoints = ((sum / attempts.length) * 0.25).toFixed(2);
+                document.getElementById('panel-quiz-stats').textContent = `Tentativas no Quiz: ${attempts.length}/3 | Média: ${avgPoints} / 5.0`;
+            }
+        }
+
+        function checkQuizUnlock() {
+            if((playedElectric && playedCombustion)) {
+                document.getElementById('btn-open-quiz').disabled = false;
+                document.getElementById('quiz-warn').textContent = "✅ Quiz Desbloqueado! Boa sorte.";
+                document.getElementById('quiz-warn').style.color = "#00E676";
+            }
+        }
+
+        // Criar as faixas da pista
+        for(let i = -60; i < 600; i += 100) {
+            let line = document.createElement('div'); line.classList.add('lane-line'); line.style.top = i + 'px';
+            road.appendChild(line); laneLines.push({ element: line, top: i });
+        }
+
+        // CAPTURA DO TECLADO OTIMIZADA + COMANDO SECRETO DO PROFESSOR 'T'
+        window.addEventListener('keydown', e => { 
+            keys[e.key] = true; 
+            if(e.key === ' ' && turboCharge >= 100) isTurboActive = true; 
+            
+            // SEGREDO DO PROFESSOR: Se apertar 'T' ou 't' no menu, libera o quiz na hora!
+            if((e.key === 't' || e.key === 'T') && !gameActive) {
+                playedElectric = true;
+                playedCombustion = true;
+                checkQuizUnlock();
+            }
+        });
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        function selectVehicle(type) {
+            vehicleType = type;
+            if(type === 'electric') playedElectric = true;
+            if(type === 'combustion') playedCombustion = true;
+            
+            menuScreen.classList.add('hidden');
+            player.className = type === 'electric' ? 'electric-car' : 'combustion-car';
+            document.getElementById('fuel-label').textContent = type === 'electric' ? "Bateria" : "Tanque";
+            fuelBar.style.backgroundColor = type === 'electric' ? "#00E676" : "#FF9100";
+            resetGame();
+        }
+
+        function resetGame() {
+            playerX = 215; playerVelocityX = 0; gameSpeed = baseSpeed = 5;
+            distance = 0; co2Emitted = 0; fuel = 100; turboCharge = 0; isTurboActive = false;
+            elements.forEach(el => el.remove()); elements = [];
+            inductionZones.forEach(z => z.remove()); inductionZones = [];
+            
+            gameActive = true;
+            gameLoopId = requestAnimationFrame(updateGame);
+            if(difficultyIntervalId) clearInterval(difficultyIntervalId);
+            difficultyIntervalId = setInterval(() => { if(baseSpeed < 15) baseSpeed += 0.8; }, 5000);
+        }
+
+        function updateGame() {
+            if(!gameActive) return;
+
+            if(isTurboActive) {
+                gameSpeed = baseSpeed * 1.8; turboCharge -= 1.5;
+                player.classList.add('turbo-active');
+                if(turboCharge <= 0) { turboCharge = 0; isTurboActive = false; player.classList.remove('turbo-active'); }
+            } else {
+                gameSpeed = baseSpeed; player.classList.remove('turbo-active');
+                if(vehicleType === 'electric' && turboCharge < 100) turboCharge += 0.08;
+            }
+            turboBar.style.width = turboCharge + '%';
+
+            if (keys['ArrowLeft'] || keys['a'] || keys['A']) playerVelocityX -= acceleration;
+            if (keys['ArrowRight'] || keys['d'] || keys['D']) playerVelocityX += acceleration;
+            playerVelocityX *= friction; playerX += playerVelocityX;
+
+            if(playerX < 15) { playerX = 15; playerVelocityX = 0; }
+            if(playerX > 420) { playerX = 420; playerVelocityX = 0; }
+            player.style.left = playerX + 'px';
+
+            laneLines.forEach(line => { line.top += gameSpeed; if(line.top > 620) line.top = -40; line.element.style.top = line.top + 'px'; });
+            
+            for (let i = inductionZones.length - 1; i >= 0; i--) {
+                let zone = inductionZones[i]; let zTop = parseFloat(zone.style.top) + gameSpeed; zone.style.top = zTop + 'px';
+                if(vehicleType === 'electric' && checkCollision(player, zone)) {
+                    fuel = Math.min(100, fuel + 0.25); turboCharge = Math.min(100, turboCharge + 0.4);
+                }
+                if(zTop > 620) { zone.remove(); inductionZones.splice(i, 1); }
+            }
+
+            if(vehicleType === 'electric' && Math.random() < 0.003 && inductionZones.length === 0) {
+                let zone = document.createElement('div'); zone.classList.add('induction-zone'); zone.style.top = '-130px';
+                road.appendChild(zone); inductionZones.push(zone);
+            }
+
+            distance += (gameSpeed / 130);
+            document.getElementById('hud-km').textContent = distance.toFixed(1);
+
+            if(vehicleType === 'electric') {
+                fuel -= isTurboActive ? 0.09 : 0.035;
+            } else {
+                fuel -= isTurboActive ? 0.26 : 0.045;
+                co2Emitted += isTurboActive ? 0.40 : 0.08;
+                document.getElementById('hud-co2').textContent = Math.floor(co2Emitted);
+            }
+            fuelBar.style.width = Math.max(0, fuel) + '%';
+            
+            if(fuel <= 0) { gameOver("Acabou o suprimento de energia/combustível!"); return; }
+
+            if(Math.random() < 0.025) spawnObjects();
+
+            for (let i = elements.length - 1; i >= 0; i--) {
+                let el = elements[i]; let t = parseFloat(el.style.top) + gameSpeed; el.style.top = t + 'px';
+
+                if(checkCollision(player, el)) {
+                    if(el.classList.contains('obstacle')) { gameOver("Você bateu em um veículo lento!"); return; } 
+                    else {
+                        fuel = Math.min(100, fuel + 16);
+                        if(vehicleType === 'combustion') turboCharge = Math.min(100, turboCharge + 35);
+                        el.remove(); elements.splice(i, 1); continue;
+                    }
+                }
+                if(t > 620) { el.remove(); elements.splice(i, 1); }
+            }
+            gameLoopId = requestAnimationFrame(updateGame);
+        }
+
+        function spawnObjects() {
+            let el = document.createElement('div'); el.style.top = '-80px'; el.style.left = (Math.random() * 400 + 15) + 'px';
+            if(Math.random() < 0.65) { el.classList.add('obstacle'); } else {
+                el.classList.add('item');
+                if(vehicleType === 'electric') { el.classList.add('battery-item'); el.textContent = '⚡'; } 
+                else { el.classList.add('gas-item'); el.textContent = '⛽'; }
+            }
+            road.appendChild(el); elements.push(el);
+        }
+
+        // SISTEMA DE COLISÃO ABSOLUTO VIA COORDENADAS INTERNAS
+        function checkCollision(r1, r2) {
+            return !(
+                (r1.offsetLeft + r1.offsetWidth < r2.offsetLeft) ||
+                (r1.offsetLeft > r2.offsetLeft + r2.offsetWidth) ||
+                (r1.offsetTop + r1.offsetHeight < r2.offsetTop) ||
+                (r1.offsetTop > r2.offsetTop + r2.offsetHeight)
+            );
+        }
+
+        function gameOver(reason) {
+            gameActive = false; cancelAnimationFrame(gameLoopId); clearInterval(difficultyIntervalId);
+            
+            let key = 'rec_' + vehicleType;
+            let pastRecord = parseFloat(localStorage.getItem(key) || 0);
+            if(distance > pastRecord) localStorage.setItem(key, distance);
+
+            document.getElementById('over-title').textContent = reason;
+            document.getElementById('res-km').textContent = distance.toFixed(2);
+            document.getElementById('res-co2').textContent = Math.floor(co2Emitted);
+            document.getElementById('res-eff').textContent = vehicleType === 'electric' ? 92 : 24;
+            
+            gameoverScreen.classList.remove('hidden');
+        }
+
+        function backToMenu() {
+            gameoverScreen.classList.add('hidden');
+            quizResultScreen.classList.add('hidden');
+            menuScreen.classList.remove('hidden');
+            updateRecordsUI();
+            checkQuizUnlock();
+        }
+
+        // --- QUIZ SYSTEM ---
+        function openQuiz() {
+            let attempts = JSON.parse(localStorage.getItem('quiz_attempts') || "[]");
+            if(attempts.length >= 3) {
+                alert("Você já esgotou suas 3 tentativas permitidas! Chame o professor.");
+                showQuizResult(true);
+                return;
+            }
+            currentQuestionIdx = 0;
+            userAnswers = Array(20).fill(null);
+            menuScreen.classList.add('hidden');
+            quizScreen.classList.remove('hidden');
+            renderQuestion();
+        }
+
+        function renderQuestion() {
+            document.getElementById('q-current').textContent = currentQuestionIdx + 1;
+            const qData = questions[currentQuestionIdx];
+            document.getElementById('q-text').textContent = qData.q;
+            
+            const optionsDiv = document.getElementById('q-options');
+            optionsDiv.innerHTML = '';
+            
+            qData.o.forEach((opt, idx) => {
+                let label = document.createElement('label');
+                label.className = `quiz-option ${userAnswers[currentQuestionIdx] === idx ? 'selected-option' : ''}`;
+                label.innerHTML = `<input type="radio" name="q_opt" value="${idx}" ${userAnswers[currentQuestionIdx] === idx ? 'checked' : ''} onchange="selectOption(${idx})"> ${opt}`;
+                optionsDiv.appendChild(label);
+            });
+
+            document.getElementById('btn-q-prev').disabled = currentQuestionIdx === 0;
+            if(currentQuestionIdx === 19) {
+                document.getElementById('btn-q-next').classList.add('hidden');
+                document.getElementById('btn-q-finish').classList.remove('hidden');
+            } else {
+                document.getElementById('btn-q-next').classList.remove('hidden');
+                document.getElementById('btn-q-finish').classList.add('hidden');
+            }
+        }
+
+        function selectOption(idx) {
+            userAnswers[currentQuestionIdx] = idx;
+            renderQuestion();
+        }
+
+        function navigateQuestion(dir) {
+            currentQuestionIdx += dir;
+            renderQuestion();
+        }
+
+        function gradeQuiz() {
+            if(userAnswers.includes(null)) {
+                if(!confirm("Você deixou questões sem responder! Deseja finalizar mesmo assim?")) return;
+            }
+
+            let correctCount = 0;
+            questions.forEach((q, idx) => {
+                if(userAnswers[idx] === q.a) correctCount++;
+            });
+
+            let attempts = JSON.parse(localStorage.getItem('quiz_attempts') || "[]");
+            attempts.push(correctCount);
+            localStorage.setItem('quiz_attempts', JSON.stringify(attempts));
+
+            showQuizResult(false);
+        }
+
+        function showQuizResult(blocked = false) {
+            quizScreen.classList.add('hidden');
+            quizResultScreen.classList.remove('hidden');
+
+            let attempts = JSON.parse(localStorage.getItem('quiz_attempts') || "[]");
+            let lastScore = attempts[attempts.length - 1] || 0;
+            
+            let currentPoints = (lastScore * 0.25).toFixed(2);
+            document.getElementById('quiz-score').textContent = `${currentPoints} / 5.0`;
+            
+            document.getElementById('quiz-history').textContent = attempts.map(n => `${(n * 0.25).toFixed(2)} pts`).join(', ');
+            
+            let sum = attempts.reduce((a,b) => a+b, 0);
+            let avgPoints = ((sum / attempts.length) * 0.25).toFixed(2);
+            document.getElementById('quiz-average').textContent = `${avgPoints} / 5.0`;
+
+            const retryBtn = document.getElementById('btn-retry-quiz');
+            if(attempts.length >= 3) {
+                retryBtn.disabled = true;
+                retryBtn.textContent = "Limite Máximo Atingido (3/3)";
+            } else {
+                retryBtn.disabled = false;
+                retryBtn.textContent = `Iniciar Tentativa ${attempts.length + 1} de 3`;
+            }
+        }
+
+        function retryQuiz() {
+            openQuiz();
+        }
+    </script>
+</body>
+</html>
